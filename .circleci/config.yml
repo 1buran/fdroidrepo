@@ -1,0 +1,34 @@
+version: 2.1
+
+jobs:
+  lint:
+    docker:
+      - image: cimg/go:1.27
+    steps:
+      - checkout
+      - run:
+          name: Install golangci-lint
+          command: |
+            curl -fL --retry 3 -o /tmp/golangci-lint.tar.gz \
+              https://github.com/golangci/golangci-lint/releases/download/v2.13.2/golangci-lint-2.13.2-linux-amd64.tar.gz
+            tar -xzf /tmp/golangci-lint.tar.gz -C /tmp
+            mkdir -p "$(go env GOPATH)/bin"
+            mv /tmp/golangci-lint-2.13.2-linux-amd64/golangci-lint "$(go env GOPATH)/bin/golangci-lint"
+      - run:
+          name: Run golangci-lint
+          command: golangci-lint run --timeout=5m
+
+  test:
+    docker:
+      - image: cimg/go:1.27
+    steps:
+      - checkout
+      - run:
+          name: Run go test
+          command: go test -v ./...
+
+workflows:
+  lint-and-test:
+    jobs:
+      - lint
+      - test

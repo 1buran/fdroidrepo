@@ -1,0 +1,67 @@
+version: "2"
+formatters:
+  enable:
+    - goimports
+    - gci
+  settings:
+    gci:
+      custom-order: true
+      sections:
+        - standard
+        - default
+        - prefix(github.com)
+        - localmodule
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - containedctx
+    - copyloopvar
+    - embeddedstructfieldcheck
+    - errorlint
+    - fatcontext
+    - forbidigo
+    - gocheckcompilerdirectives
+    - gocritic # print enabled checks: GL_DEBUG=gocritic golangci-lint run --enable=gocritic
+    - godoclint
+    - gomoddirectives
+    - goprintffuncname
+    - gosec
+    - iface
+    - importas
+    - intrange
+    - iotamixing
+    - misspell
+    - modernize
+    - noctx
+    - nakedret
+    - nolintlint
+    - perfsprint
+    - prealloc
+    - protogetter
+    - usestdlibvars
+    - usetesting
+  settings:
+    bodyclose:
+      check-consumption: true
+    embeddedstructfieldcheck:
+      empty-line: true
+      forbid-mutex: true
+    forbidigo:
+      forbid:
+        - pattern: '^slog\.SetDefault$'
+          msg: >-
+            the command logs through its own logger; do not replace the global
+            slog default
+    gocritic:
+      enabled-checks:
+        - appendCombine
+        - equalFold
+        - rangeExprCopy
+    usestdlibvars:
+      time-date-month: true
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+    usetesting:
+      os-temp-dir: true

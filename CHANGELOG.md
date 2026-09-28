@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `AGENTS.md` documents where each fact lives in both indexes — `apps[].localized`
+  against `packages` in v1, `metadata` against `versions` in v2 — because reading
+  `whatsNew` from the wrong place looks exactly like a publish that lost the
+  changelog of a new version.
+
 ## [v0.1.0] - 2026-09-28
 
 ### Added

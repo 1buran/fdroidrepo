@@ -181,6 +181,39 @@ upload starts.
 - **Add a rule to `-check` when a publish breaks in a way the check should have
   caught.** The check is the phone-free verification.
 
+## Where each field lives
+
+Both indexes are written from the same listing and the same APK, but they split
+the facts differently. When a check comes back empty, look here before
+suspecting the publish: the release notes are not stored next to the version.
+
+`index-v1.json`
+
+- `apps[...]` — one record per app: `name`, `summary`, `description`, `license`,
+  `categories`, `authorName`, `sourceCode`, `issueTracker`, `icon`,
+  `suggestedVersionCode`/`suggestedVersionName`, and `localized`, which carries
+  `name`, `summary`, `description` and **`whatsNew`** per locale.
+- `packages[...]` — one record per published version: `versionCode`,
+  `versionName`, `apkName` (bare, no leading slash), `hash`/`hashType`, `size`,
+  `minSdkVersion`, `targetSdkVersion`, `nativecode`, `signer`,
+  `uses-permission`.
+
+`index-v2.json`
+
+- `packages[...].metadata` — the same app facts with the text fields as maps
+  keyed by locale (`"name": {"en-US": "Ghost Messenger"}`), plus
+  `preferredSigner`.
+- `packages[...].versions[...]` — one record per published version, keyed by the
+  **sha256 of the APK**, not by the version number: `file` (rooted `name`,
+  `sha256`, `size`), `manifest` (`versionCode`, `versionName`, `usesSdk`,
+  `signer`, `usesPermission`, `nativecode`) and **`whatsNew`** per locale.
+
+So the version of the newest build is `packages[...][0].versionCode` in v1 and
+`versions[...].manifest.versionCode` in v2, while its release notes are
+`apps[0].localized["en-US"].whatsNew` in v1 and `versions[...].whatsNew.en-US` in
+v2. Looking for `whatsNew` inside a v1 `packages` record returns nothing, and
+that looks exactly like a publish that dropped the changelog.
+
 ## How a refactor is verified
 
 The command was extracted from the app's module without changing what it

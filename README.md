@@ -1,7 +1,7 @@
 # fdroidrepo
 
-Build, sign and publish a private [F-Droid](https://f-droid.org) repository for
-one Android app, from the command line.
+Build, sign and publish a private or public [F-Droid](https://f-droid.org)
+repository for one Android app, from the command line.
 
 The command reads the release APK — `versionCode`, `versionName`, the package
 name, the permissions, the native code and the signing certificate all come out
@@ -145,23 +145,30 @@ ADMIN_TOKEN=<second long random value>
 The values are read literally: nothing is expanded, `$` and `\` included, and
 only quotes that wrap the whole value are dropped, so a secret must be written
 exactly as the host holds it. The file is the only place the address of the
-repository and its two credentials are configured; `REPO_URL` is what the index
+repository and its credentials are configured; `REPO_URL` is what the index
 carries as the address the phone should use.
+
+A public repository omits `BASIC_USER` and `BASIC_PASS`: reads are then served
+without credentials, `-check` expects anonymous reads and `-qr` draws codes
+without credentials. `ADMIN_TOKEN` is required either way and is the only key
+that can change a public repository. The two reader keys must be set together,
+never one without the other.
 
 ## The host
 
 The command only needs a host that answers:
 
-| Request                                                        | Answer                                             |
-| -------------------------------------------------------------- | -------------------------------------------------- |
-| `GET`/`HEAD <repo>/<file>` with HTTP Basic                     | `200` and the bytes; `401` without the credentials |
-| `PUT <repo>/<file>` with `Authorization: Bearer <ADMIN_TOKEN>` | `201` after storing the body                       |
-| `DELETE <repo>/<file>` with the same header                    | `204`                                              |
+| Request                                                        | Answer                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET`/`HEAD <repo>/<file>`                                     | `200` and the bytes; `401` without HTTP Basic for a private repository |
+| `PUT <repo>/<file>` with `Authorization: Bearer <ADMIN_TOKEN>` | `201` after storing the body                                           |
+| `DELETE <repo>/<file>` with the same header                    | `204`                                                                  |
 
-The read lock is the password: the F-Droid client speaks HTTP Basic and nothing
-else, and it does not follow redirects, so the host has to stream the bytes
-itself. A signed index is what protects the phone from a swapped APK, so the
-lock is the only thing standing between the repository and the world.
+A private repository is locked by the password: the F-Droid client speaks HTTP
+Basic and nothing else, and it does not follow redirects, so the host has to
+stream the bytes itself. A public repository serves reads anonymously. In both
+cases the signed index is what protects the phone from a swapped APK, and the
+admin token is what keeps the stored repository from being changed.
 
 The reference host is a Cloudflare Worker in front of an R2 bucket; it is not
 part of this repository, but `fdroid/worker.js` of
@@ -217,11 +224,13 @@ fdroidrepo -check
 ```
 
 The check walks the deployed repository the way a client does: it wants a `401`
-without a password, `entry.json`, the digest of the index it names, the size of
-every file the index lists, and it writes and deletes a probe object with the
-admin token. A wrong password, a rotated token, a missing bucket binding or a
-half-finished upload is reported by name. It is the phone-free answer to "did
-the publish land?" and it is worth running after every publish.
+without a password for a private repository (or anonymous reads for a public
+one), `entry.json`, the digest of the index it names, the size of every file the
+index lists, and it writes and deletes a probe object with the admin token. A
+wrong password, an open private repository, a locked public one, a rotated
+token, a missing bucket binding or a half-finished upload is reported by name.
+It is the phone-free answer to "did the publish land?" and it is worth running
+after every publish.
 
 ## Where it comes from
 

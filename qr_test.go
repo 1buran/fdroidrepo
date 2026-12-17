@@ -19,7 +19,7 @@ func TestBuildQRCodesEscapesTheCredentials(t *testing.T) {
 		t.Fatalf("failed to build the codes: %v", err)
 	}
 
-	parsed, err := url.Parse(codes.credentials)
+	parsed, err := url.Parse(codes.withFingerprint)
 	if err != nil {
 		t.Fatalf("the client could not parse the code: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestBuildQRCodesKeepsTheAddressClean(t *testing.T) {
 	if strings.Contains(codes.address, "reader-password") || strings.Contains(codes.address, "ghost@") {
 		t.Error("the plain code carries the credentials")
 	}
-	if !strings.Contains(codes.credentials, "reader-password@") {
+	if !strings.Contains(codes.withFingerprint, "reader-password@") {
 		t.Error("the credentials code is missing the credentials")
 	}
 }
@@ -76,11 +76,11 @@ func TestBuildQRCodesEscapesWhatTheUserinfoCannotCarry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to build the codes: %v", err)
 	}
-	if strings.Contains(codes.credentials, cfg.basicPass) {
-		t.Errorf("the raw password reached the code: %s", codes.credentials)
+	if strings.Contains(codes.withFingerprint, cfg.basicPass) {
+		t.Errorf("the raw password reached the code: %s", codes.withFingerprint)
 	}
 
-	parsed, err := url.Parse(codes.credentials)
+	parsed, err := url.Parse(codes.withFingerprint)
 	if err != nil {
 		t.Fatalf("the client could not parse the code: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestBuildQRCodesEscapesWhatTheUserinfoCannotCarry(t *testing.T) {
 		t.Errorf("password came back as %q, want %q", password, cfg.basicPass)
 	}
 	if parsed.Path != "/repo" || parsed.Query().Get("fingerprint") != strings.Repeat("A", 64) {
-		t.Errorf("the address or the fingerprint got mangled: %s", codes.credentials)
+		t.Errorf("the address or the fingerprint got mangled: %s", codes.withFingerprint)
 	}
 }
 
@@ -102,8 +102,8 @@ func TestBuildQRCodesFollowsTheScheme(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to build the codes: %v", err)
 	}
-	if !strings.HasPrefix(codes.credentials, qrSchemePlain+"://") {
-		t.Errorf("the http repository got %q", codes.credentials)
+	if !strings.HasPrefix(codes.withFingerprint, qrSchemePlain+"://") {
+		t.Errorf("the http repository got %q", codes.withFingerprint)
 	}
 }
 
@@ -111,6 +111,32 @@ func TestBuildQRCodesRejectsAnAddressWithoutAHost(t *testing.T) {
 	_, err := buildQRCodes(&publishConfig{repoURL: "https:///repo", basicUser: "ghost"}, strings.Repeat("A", 64))
 	if err == nil || !strings.Contains(err.Error(), "host") {
 		t.Fatalf("an address without a host was accepted: %v", err)
+	}
+}
+
+func TestBuildQRCodesForAPublicRepository(t *testing.T) {
+	cfg := &publishConfig{repoURL: "https://ghost-fdroid-public.example.workers.dev/repo"}
+	fingerprint := strings.Repeat("A", 64)
+	codes, err := buildQRCodes(cfg, fingerprint)
+	if err != nil {
+		t.Fatalf("failed to build the codes: %v", err)
+	}
+
+	parsed, err := url.Parse(codes.withFingerprint)
+	if err != nil {
+		t.Fatalf("the client could not parse the code: %v", err)
+	}
+	if parsed.User != nil {
+		t.Errorf("the public code carries credentials: %s", codes.withFingerprint)
+	}
+	if parsed.Scheme != qrSchemeSecure || parsed.Host != "ghost-fdroid-public.example.workers.dev" || parsed.Path != "/repo" {
+		t.Errorf("the address got mangled: %s", codes.withFingerprint)
+	}
+	if got := parsed.Query().Get("fingerprint"); got != fingerprint {
+		t.Errorf("fingerprint is %q, want %q", got, fingerprint)
+	}
+	if codes.address != cfg.repoURL {
+		t.Errorf("address is %q, want %q", codes.address, cfg.repoURL)
 	}
 }
 

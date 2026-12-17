@@ -28,11 +28,12 @@ var keystoreFingerprintRE = regexp.MustCompile(`SHA256: ([0-9A-Fa-f:]+)`)
 
 // qrCodes are the two URIs the F-Droid client accepts.
 type qrCodes struct {
-	// credentials carries the reader name, the password and the fingerprint, so
-	// one scan sets the repository up without typing anything.
-	credentials string
-	// address carries neither: it is the code for a phone that asks for the
-	// password by hand, and it is safe to keep around.
+	// withFingerprint carries the repository address, the fingerprint and, for
+	// a private repository, the reader credentials, so one scan sets the
+	// repository up without typing anything.
+	withFingerprint string
+	// address carries neither: it is the code without the fingerprint and it
+	// is safe to keep around.
 	address string
 }
 
@@ -49,21 +50,23 @@ func buildQRCodes(cfg *publishConfig, fingerprint string) (qrCodes, error) {
 		return qrCodes{}, fmt.Errorf("the repository address %q has no host", cfg.repoURL)
 	}
 
-	withCredentials := *address
+	withFingerprint := *address
 	switch address.Scheme {
 	case "https":
-		withCredentials.Scheme = qrSchemeSecure
+		withFingerprint.Scheme = qrSchemeSecure
 	case "http":
-		withCredentials.Scheme = qrSchemePlain
+		withFingerprint.Scheme = qrSchemePlain
 	default:
 		return qrCodes{}, fmt.Errorf("the repository address %q is neither http nor https", cfg.repoURL)
 	}
 	// url.UserPassword escapes what the userinfo cannot carry, so a password
 	// with a colon, an at sign or a slash still scans.
-	withCredentials.User = url.UserPassword(cfg.basicUser, cfg.basicPass)
-	withCredentials.RawQuery = url.Values{"fingerprint": {fingerprint}}.Encode()
+	if !cfg.public() {
+		withFingerprint.User = url.UserPassword(cfg.basicUser, cfg.basicPass)
+	}
+	withFingerprint.RawQuery = url.Values{"fingerprint": {fingerprint}}.Encode()
 
-	return qrCodes{credentials: withCredentials.String(), address: address.String()}, nil
+	return qrCodes{withFingerprint: withFingerprint.String(), address: address.String()}, nil
 }
 
 // indexFingerprint returns the SHA-256 of the certificate that signs the index,
@@ -100,7 +103,7 @@ func printQRCodesFor(ctx context.Context, cfg *publishConfig, keystore *keystore
 	if err != nil {
 		return err
 	}
-	if err := printQRCodes(ctx, codes); err != nil {
+	if err := printQRCodes(ctx, codes, cfg.public()); err != nil {
 		return err
 	}
 
@@ -108,21 +111,27 @@ func printQRCodesFor(ctx context.Context, cfg *publishConfig, keystore *keystore
 	return nil
 }
 
-// printQRCodes draws both codes in the terminal, the one with the credentials
+// printQRCodes draws both codes in the terminal, the one with the fingerprint
 // first. They are a picture rather than a log record: a level prefix and quoted
 // attributes would break the quiet zone around them, so they go to stdout as
 // they are.
-func printQRCodes(ctx context.Context, codes qrCodes) error {
+func printQRCodes(ctx context.Context, codes qrCodes, public bool) error {
 	if _, err := exec.LookPath("qrencode"); err != nil {
 		return errors.New("failed to find qrencode, which draws the codes: install it, for example with pacman -S qrencode")
 	}
 
+	first := "scan this one: it carries the credentials and the fingerprint"
+	second := "or this one, and let the phone ask for the credentials"
+	if public {
+		first = "scan this one: it carries the fingerprint"
+		second = "or this one: the address alone, without the fingerprint"
+	}
 	wanted := []struct {
 		caption string
 		payload string
 	}{
-		{caption: "scan this one: it carries the credentials and the fingerprint", payload: codes.credentials},
-		{caption: "or this one, and let the phone ask for the credentials", payload: codes.address},
+		{caption: first, payload: codes.withFingerprint},
+		{caption: second, payload: codes.address},
 	}
 	for _, code := range wanted {
 		// ANSIUTF8 draws the code with half blocks and colour, which is what a

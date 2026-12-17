@@ -30,8 +30,8 @@ It was extracted for two reasons:
    the Android Gradle layout. Keeping it inside the app's module meant it
    depended on the app's logger, and it had to be versioned with the app's tags.
 2. **It is useful to anyone**, so it is a standalone, public, dependency-free
-   command: point it at an Android project and it publishes a private F-Droid
-   repository for it.
+   command: point it at an Android project and it publishes a private or public
+   F-Droid repository for it.
 
 The reference consumer is still Ghost Messenger: that repository does not carry
 the publisher any more, it installs this command with `go install` and runs it
@@ -63,7 +63,7 @@ and from the repository description file (`fdroid/repo.json`).
 | `build.go`   | One publishing run: the listing, the icons, the index, the jars, in publish order. |
 | `publish.go` | HTTP PUT with the admin token, then a HEAD check of the stored size.               |
 | `check.go`   | The phone-free verification of a deployed repository.                              |
-| `serve.go`   | The local pre-flight server with the same Basic auth.                              |
+| `serve.go`   | The local pre-flight server with the same read access as the host.                 |
 | `qr.go`      | The two QR codes that add the repository to a phone.                               |
 | `listing.go` | The fastlane listing of one release.                                               |
 | `log.go`     | The console logger: level, component, ✓/✕, standard error.                         |
@@ -130,20 +130,25 @@ repository, the flow is: merge, tag, and bump the version in its tasks.
 
 The command only needs a host that answers:
 
-| Request                                                        | Answer                                             |
-| -------------------------------------------------------------- | -------------------------------------------------- |
-| `GET`/`HEAD <repo>/<file>` with HTTP Basic                     | `200` and the bytes; `401` without the credentials |
-| `PUT <repo>/<file>` with `Authorization: Bearer <ADMIN_TOKEN>` | `201` after storing the body                       |
-| `DELETE <repo>/<file>` with the same header                    | `204`                                              |
+| Request                                                        | Answer                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET`/`HEAD <repo>/<file>`                                     | `200` and the bytes; `401` without HTTP Basic for a private repository |
+| `PUT <repo>/<file>` with `Authorization: Bearer <ADMIN_TOKEN>` | `201` after storing the body                                           |
+| `DELETE <repo>/<file>` with the same header                    | `204`                                                                  |
+
+A publish file without `BASIC_USER` and `BASIC_PASS` describes a public
+repository: reads are served without credentials, `-check` expects anonymous
+reads and `-qr` omits the credentials. The admin token is required either way.
 
 The reference host is a Cloudflare Worker in front of an R2 bucket; it lives in
 the Ghost Messenger repository as `fdroid/worker.js` and implements exactly the
 contract above. Cloudflare Pages cannot host the APK (25 MiB per file) and
 GitHub Pages cannot ask for a password, which is why the bytes go through a
-Worker. The read lock is the only protection of the repository — the F-Droid
+Worker. For a private repository the read lock is the password — the F-Droid
 client speaks HTTP Basic and nothing else, and it does not follow redirects, so
 `-max-upload` exists to explain the request body limit of such a host before an
-upload starts.
+upload starts. A public repository relies on the signed index for integrity and
+on the admin token for immutability.
 
 ## The repository it publishes
 

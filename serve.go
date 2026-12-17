@@ -9,16 +9,21 @@ import (
 	"time"
 )
 
-// serveRepository serves the built repository over HTTP with the same basic
-// auth the host enforces. It is a pre-flight tool: the phone reaches it over
+// serveRepository serves the built repository over HTTP with the same read
+// access the host enforces: Basic auth for a private repository, none for a
+// public one. It is a pre-flight tool: the phone reaches it over
 // `adb reverse tcp:8080 tcp:8080` and adds http://localhost:8080/repo before
 // anything is published.
 func serveRepository(ctx context.Context, addr, dir string, cfg *publishConfig, log *Logger) error {
 	mux := http.NewServeMux()
 	mux.Handle("/repo/", http.StripPrefix("/repo", http.FileServer(http.Dir(dir))))
+	handler := http.Handler(mux)
+	if !cfg.public() {
+		handler = basicAuth(cfg, mux)
+	}
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           basicAuth(cfg, mux),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
@@ -26,7 +31,11 @@ func serveRepository(ctx context.Context, addr, dir string, cfg *publishConfig, 
 		_ = server.Close()
 	}()
 	url := "http://localhost" + addr + "/repo"
-	log.Success("serving the repository", "url", url, "user", cfg.basicUser)
+	if cfg.public() {
+		log.Success("serving the repository", "url", url, "access", "public")
+	} else {
+		log.Success("serving the repository", "url", url, "user", cfg.basicUser)
+	}
 	err := server.ListenAndServe()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil

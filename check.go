@@ -28,15 +28,17 @@ const (
 
 // checker probes the deployed host and the repository behind it, so a publish
 // is verified without a phone. It catches what the publish itself cannot see:
-// a repository that answers without a password, credentials that no longer
-// match the host secrets, an admin token that cannot write, a missing bucket
-// binding and a file whose size or digest drifted away from the index.
+// a private repository that answers without a password, a public one that
+// refuses anonymous reads, credentials that no longer match the host secrets,
+// an admin token that cannot write, a missing bucket binding and a file whose
+// size or digest drifted away from the index.
 type checker struct {
 	client     *http.Client
 	baseURL    string
 	basicUser  string
 	basicPass  string
 	adminToken string
+	public     bool
 	log        *Logger
 }
 
@@ -48,6 +50,7 @@ func newChecker(cfg *publishConfig, log *Logger) *checker {
 		basicUser:  cfg.basicUser,
 		basicPass:  cfg.basicPass,
 		adminToken: cfg.adminToken,
+		public:     cfg.public(),
 		log:        log,
 	}
 }
@@ -59,10 +62,10 @@ type response struct {
 	contentLength int64
 }
 
-// run walks the repository the way a client does: the password, the admin path
-// and then every file the index names. It stops at the first surprise.
+// run walks the repository the way a client does: the read access, the admin
+// path and then every file the index names. It stops at the first surprise.
 func (c *checker) run(ctx context.Context) error {
-	if err := c.checkLocked(ctx); err != nil {
+	if err := c.checkAccess(ctx); err != nil {
 		return err
 	}
 	index, err := c.checkReadable(ctx)
@@ -75,12 +78,19 @@ func (c *checker) run(ctx context.Context) error {
 	return c.checkFiles(ctx, index)
 }
 
-// checkLocked makes sure the repository is not readable without the password,
-// which is the only lock it has.
-func (c *checker) checkLocked(ctx context.Context) error {
+// checkAccess makes sure a private repository is not readable without the
+// password, and a public one is readable without credentials.
+func (c *checker) checkAccess(ctx context.Context) error {
 	resp, err := c.request(ctx, http.MethodGet, indexV1Name, "", nil)
 	if err != nil {
 		return err
+	}
+	if c.public {
+		if resp.status != http.StatusOK && resp.status != http.StatusNotFound {
+			return fmt.Errorf("the public repository answered %s without credentials, it must serve reads without a password: %s", http.StatusText(resp.status), firstLine(resp.body))
+		}
+		c.log.Success("the repository is public", "status", resp.status)
+		return nil
 	}
 	if resp.status != http.StatusUnauthorized {
 		return fmt.Errorf("the repository answered %s without a password, it must answer 401: check that BASIC_USER and BASIC_PASS are set on the host, and that no public route bypasses it", http.StatusText(resp.status))
@@ -262,8 +272,11 @@ func (c *checker) request(ctx context.Context, method, key, body string, auth fu
 	return &response{status: resp.StatusCode, body: data, contentLength: resp.ContentLength}, nil
 }
 
-// basic returns the authoritative-reader credentials.
+// basic returns the reader credentials, or nil for a public repository.
 func (c *checker) basic() func(*http.Request) {
+	if c.public {
+		return nil
+	}
 	return func(req *http.Request) { req.SetBasicAuth(c.basicUser, c.basicPass) }
 }
 

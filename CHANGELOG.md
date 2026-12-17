@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-17
+
+### Added
+
+- Public repositories: omitting `BASIC_USER` and `BASIC_PASS` from the publish
+  file makes reads anonymous, `-check` expects open reads, `-qr` draws codes
+  without credentials and `-serve` drops its Basic auth; writes still require
+  `ADMIN_TOKEN`, and setting only one reader key is rejected.
+
 ## [v0.1.1] - 2026-09-28
 
 ### Added

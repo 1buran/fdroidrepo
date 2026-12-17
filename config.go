@@ -21,8 +21,8 @@ type keystoreConfig struct {
 }
 
 // publishConfig is the secrets file outside the repository: the repository
-// address as the phone sees it, the credentials the phone uses to read and the
-// admin token only the publisher knows.
+// address as the phone sees it, the credentials the phone uses to read (empty
+// for a public repository) and the admin token only the publisher knows.
 type publishConfig struct {
 	path       string
 	repoURL    string
@@ -140,12 +140,22 @@ func readPublish(path string) (*publishConfig, error) {
 	return cfg, nil
 }
 
-// validate checks the credentials the upload and the local server need.
+// validate checks the credentials the upload and the local server need. A
+// public repository has no reader credentials, so BASIC_USER and BASIC_PASS
+// are either both set (private) or both empty.
 func (c *publishConfig) validate() error {
-	if c.basicUser == "" || c.basicPass == "" || c.adminToken == "" {
-		return fmt.Errorf("failed to read %s: BASIC_USER, BASIC_PASS and ADMIN_TOKEN are required", c.path)
+	if c.adminToken == "" {
+		return fmt.Errorf("failed to read %s: ADMIN_TOKEN is required", c.path)
+	}
+	if (c.basicUser == "") != (c.basicPass == "") {
+		return fmt.Errorf("failed to read %s: BASIC_USER and BASIC_PASS must be set together, or both left empty for a public repository", c.path)
 	}
 	return nil
+}
+
+// public reports whether the repository serves reads without credentials.
+func (c *publishConfig) public() bool {
+	return c.basicUser == "" && c.basicPass == ""
 }
 
 // readRepoConfig reads the repository description: the facts about the

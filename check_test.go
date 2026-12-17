@@ -157,6 +157,36 @@ func TestCheckAcceptsAPublishedRepository(t *testing.T) {
 	}
 }
 
+func TestCheckAcceptsAPublicRepository(t *testing.T) {
+	host := publishedHost(t)
+	host.open = true
+	server := httptest.NewServer(host.handler())
+	defer server.Close()
+
+	checker := newTestChecker(host, server)
+	checker.public = true
+	checker.basicUser = ""
+	checker.basicPass = ""
+	if err := checker.run(context.Background()); err != nil {
+		t.Fatalf("the check rejected a healthy public repository: %v", err)
+	}
+}
+
+func TestCheckRejectsAPublicRepositoryThatStillNeedsCredentials(t *testing.T) {
+	host := publishedHost(t)
+	server := httptest.NewServer(host.handler())
+	defer server.Close()
+
+	checker := newTestChecker(host, server)
+	checker.public = true
+	checker.basicUser = ""
+	checker.basicPass = ""
+	err := checker.run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "without credentials") {
+		t.Fatalf("a public repository that refuses anonymous reads was accepted: %v", err)
+	}
+}
+
 func TestCheckRejectsAnOpenRepository(t *testing.T) {
 	host := publishedHost(t)
 	// A host that lost its password check answers an anonymous read.

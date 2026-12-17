@@ -96,8 +96,8 @@ func run() int {
 	}
 
 	// The repository address lives in the publish file, because the index
-	// carries it; the credentials inside it are only needed to upload, to check
-	// and to serve the repository locally.
+	// carries it; the reader credentials are for a private repository only, and
+	// the admin token is needed to upload, to check and to write a probe.
 	publish, err := readPublish(envOrDefault(f.env, ".config", logComponent, "publish.env"))
 	if err != nil {
 		log.Fail("failed to publish", "error", err)
